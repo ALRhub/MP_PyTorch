@@ -281,6 +281,71 @@ class ProDMP(ProMP):
 
         return pos
 
+    def get_condition_mean_std(
+            self, time_step, cond, mean_std, cond_std=None, times=None
+    ):
+        """
+        Compute a new mean and std based on the condition (position and velcoity) at time
+        time_step.
+
+        Args:
+            time_step: time_step at which to use condition
+            cond: condition on position and velocity
+            mean_std: mean and std
+            cond_std: condition std
+
+        Returns:
+            mean and std
+        """
+        # self.compute_intermediate_terms_single()
+
+        # phi_t = self.basis_gn.basis(self.times)[time_step:time_step + 1] *\
+        #     self.weights_goal_scale
+        # phi_dot_t = self.basis_gn.vel_basis(self.times)[time_step:time_step + 1] *\
+        #     self.weights_goal_scale
+
+        # equivalent to phi_t in ProMP paper
+        phi_t = self.pos_H_single[time_step:time_step + 1] * self.weights_goal_scale
+        phi_dot_t = self.vel_H_single[time_step:time_step + 1] * self.weights_goal_scale
+        mean = mean_std[0].to(phi_t.dtype)
+        std = mean_std[1].to(phi_t.dtype)
+        cond = torch.from_numpy(cond).to(phi_t.dtype)
+        # params = self.padding(params)
+
+        # From ProMP paper eq. 3 #
+
+        # Calculate phi_t and then psi_t
+        phi_t_mult = torch.block_diag(*[phi_t] * self.num_dof)
+        phi_dot_t_mult = torch.block_diag(*[phi_dot_t] * self.num_dof)
+        psi_t = torch.cat([phi_t_mult, phi_dot_t_mult])
+        assert psi_t.shape == (2 * self.num_dof, self.num_dof * self.num_basis_g)
+
+        # other components of the eq. 5 and 6
+        y_minus_psi_mean = cond - torch.einsum('...jk,...k->...j', psi_t, mean)
+        std_psi = torch.einsum('...jk,...ki->...ji', std, psi_t.T)
+        psi_std = torch.einsum('...jk,...ki->...ji', psi_t, std)
+        psi_std_psi = torch.einsum('...jk,...ki->...ji', psi_t, std_psi)
+
+        if cond_std is not None:
+            inv_term = cond_std + psi_std_psi
+        else:
+            inv_term = torch.eye(len(psi_std_psi)) * 0.01 + psi_std_psi
+        inv_term = torch.linalg.inv(inv_term)
+
+        new_mean = mean + torch.einsum(
+            '...jk,...k->j',
+            torch.einsum('...jk,...ki->ji', std_psi, inv_term),
+            y_minus_psi_mean
+        )
+        new_std = std - torch.einsum(
+            '...jk,...ki->ji',
+            torch.einsum('...jk,...ki->ji', std_psi, inv_term),
+            psi_std
+        )
+
+        return new_mean, new_std
+
+
     def get_traj_pos_cov(self, times=None, params_L=None, init_time=None,
                          init_pos=None, init_vel=None, reg: float = 1e-4):
         """
