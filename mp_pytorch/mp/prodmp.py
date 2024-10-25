@@ -297,8 +297,6 @@ class ProDMP(ProMP):
         Returns:
             mean and std
         """
-        # self.compute_intermediate_terms_single()
-
         # phi_t = self.basis_gn.basis(self.times)[time_step:time_step + 1] *\
         #     self.weights_goal_scale
         # phi_dot_t = self.basis_gn.vel_basis(self.times)[time_step:time_step + 1] *\
@@ -310,14 +308,14 @@ class ProDMP(ProMP):
         mean = mean_std[0].to(phi_t.dtype)
         std = mean_std[1].to(phi_t.dtype)
         cond = torch.from_numpy(cond).to(phi_t.dtype)
-        # params = self.padding(params)
 
-        # From ProMP paper eq. 3 #
+        # From ProMP paper eq. 3
 
         # Calculate phi_t and then psi_t
         phi_t_mult = torch.block_diag(*[phi_t] * self.num_dof)
         phi_dot_t_mult = torch.block_diag(*[phi_dot_t] * self.num_dof)
         psi_t = torch.cat([phi_t_mult, phi_dot_t_mult])
+        # resuting dimension 2 (pos and vel) dof x num_basis dof
         assert psi_t.shape == (2 * self.num_dof, self.num_dof * self.num_basis_g)
 
         # other components of the eq. 5 and 6
