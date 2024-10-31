@@ -305,9 +305,9 @@ class ProDMP(ProMP):
         # equivalent to phi_t in ProMP paper
         phi_t = self.pos_H_single[time_step:time_step + 1] * self.weights_goal_scale
         phi_dot_t = self.vel_H_single[time_step:time_step + 1] * self.weights_goal_scale
-        mean = mean_std[0].to(phi_t.dtype)
-        std = mean_std[1].to(phi_t.dtype)
-        cond = torch.from_numpy(cond).to(phi_t.dtype)
+        mean = mean_std[0].to(self.device, dtype=phi_t.dtype)
+        std = mean_std[1].to(self.device, dtype=phi_t.dtype)
+        cond = torch.from_numpy(cond).to(self.device, dtype=phi_t.dtype)
 
         # From ProMP paper eq. 3
 
