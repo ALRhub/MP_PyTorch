@@ -290,17 +290,15 @@ class ProDMP(ProMP):
 
         Args:
             time_step: time_step at which to use condition
-            cond: condition on position and velocity
-            mean_std: mean and std
+            cond: condition on position and velocity (2 * dof)
+            mean_std: mean and std (dof * basis_g), (dof * basis_g x dof * basis_g)
             cond_std: condition std
 
         Returns:
             mean and std
         """
-        # phi_t = self.basis_gn.basis(self.times)[time_step:time_step + 1] *\
-        #     self.weights_goal_scale
-        # phi_dot_t = self.basis_gn.vel_basis(self.times)[time_step:time_step + 1] *\
-        #     self.weights_goal_scale
+        assert time_step < len(self.times), "Conditioned time step out of range"
+        self.compute_intermediate_terms_single()
 
         # equivalent to phi_t in ProMP paper
         phi_t = self.pos_H_single[time_step:time_step + 1] * self.weights_goal_scale
@@ -319,7 +317,11 @@ class ProDMP(ProMP):
         assert psi_t.shape == (2 * self.num_dof, self.num_dof * self.num_basis_g)
 
         # other components of the eq. 5 and 6
-        y_minus_psi_mean = cond - torch.einsum('...jk,...k->...j', psi_t, mean)
+        pos = torch.einsum('...jk,...k->...j', psi_t, mean)
+        pos[:2] += self.pos_init.reshape([self.num_dof, -1])[:, time_step]
+        pos[2:] += self.vel_init.reshape([self.num_dof, -1])[:, time_step]
+        y_minus_psi_mean = cond - pos
+        # y_minus_psi_mean = cond - torch.einsum('...jk,...k->...j', psi_t, mean)
         std_psi = torch.einsum('...jk,...ki->...ji', std, psi_t.T)
         psi_std = torch.einsum('...jk,...ki->...ji', psi_t, std)
         psi_std_psi = torch.einsum('...jk,...ki->...ji', psi_t, std_psi)
@@ -327,7 +329,7 @@ class ProDMP(ProMP):
         if cond_std is not None:
             inv_term = cond_std + psi_std_psi
         else:
-            inv_term = torch.eye(len(psi_std_psi)) * 0.01 + psi_std_psi
+            inv_term = psi_std_psi
         inv_term = torch.linalg.inv(inv_term)
 
         new_mean = mean + torch.einsum(
