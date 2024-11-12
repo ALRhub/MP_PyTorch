@@ -318,8 +318,8 @@ class ProDMP(ProMP):
 
         # other components of the eq. 5 and 6
         pos = torch.einsum('...jk,...k->...j', psi_t, mean)
-        pos[:2] += self.pos_init.reshape([self.num_dof, -1])[:, time_step]
-        pos[2:] += self.vel_init.reshape([self.num_dof, -1])[:, time_step]
+        pos[:self.num_dof] += self.pos_init.reshape([self.num_dof, -1])[:, time_step]
+        pos[self.num_dof:] += self.vel_init.reshape([self.num_dof, -1])[:, time_step]
         y_minus_psi_mean = cond - pos
         # y_minus_psi_mean = cond - torch.einsum('...jk,...k->...j', psi_t, mean)
         std_psi = torch.einsum('...jk,...ki->...ji', std, psi_t.T)
